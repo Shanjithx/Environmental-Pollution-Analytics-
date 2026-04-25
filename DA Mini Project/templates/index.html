@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Environmental Pollution Analytics</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <!-- ── Header ────────────────────────────────────────────────────── -->
+  <header>
+    <div class="header-left">
+      <div class="header-icon">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <circle cx="14" cy="14" r="12" stroke="var(--accent)" stroke-width="1.5"/>
+          <circle cx="14" cy="14" r="5" fill="var(--accent)" opacity="0.8"/>
+          <circle cx="14" cy="14" r="8" stroke="var(--accent)" stroke-width="0.8" stroke-dasharray="3 2"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="site-title">POLLUTION ANALYTICS</h1>
+        <p class="site-sub">India Air Quality Monitor — Open-Meteo API</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="live-pill" id="livePill">
+        <span class="live-dot"></span> LIVE
+      </span>
+      <span class="timestamp" id="timestamp">—</span>
+    </div>
+  </header>
+
+  <!-- ── Control Bar ───────────────────────────────────────────────── -->
+  <div class="controls">
+    <button class="btn btn-primary" onclick="loadData()">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 1v6l3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 10a6 6 0 1 0 1-5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Load Data
+    </button>
+    <button class="btn btn-secondary" onclick="showStats()" id="btnStats" disabled>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="1" y="8" width="3" height="7" rx="1" fill="currentColor"/><rect x="6" y="5" width="3" height="10" rx="1" fill="currentColor"/><rect x="11" y="2" width="3" height="13" rx="1" fill="currentColor"/></svg>
+      Statistics
+    </button>
+    <button class="btn btn-secondary" onclick="showCorrelation()" id="btnCorr" disabled>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="4" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="12" cy="3" r="2" fill="currentColor"/><path d="M5.4 11 7 8.4M9 5.6l1.6-1.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      Correlation
+    </button>
+    <button class="btn btn-secondary" onclick="showHotspots()" id="btnHot" disabled>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 1c0 3-4 5-4 8a4 4 0 0 0 8 0c0-3-4-5-4-8Z" fill="currentColor" opacity=".8"/></svg>
+      Hotspots
+    </button>
+    <button class="btn btn-secondary" onclick="showChart()" id="btnChart" disabled>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M1 12 5 7l3 3 3-5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Charts
+    </button>
+  </div>
+
+  <!-- ── Main ──────────────────────────────────────────────────────── -->
+  <main>
+
+    <!-- Welcome state -->
+    <div id="welcomeState" class="welcome-state">
+      <div class="welcome-icon">⬡</div>
+      <h2>Environmental Pollution Analytics</h2>
+      <p>Press <strong>Load Data</strong> to fetch live PM2.5, PM10 and NO₂ readings<br>
+         for Chennai, Delhi, Mumbai and Bangalore via the Open-Meteo API.</p>
+      <p class="welcome-note">Analysis follows EX 3A (Descriptive) · EX 3B (Correlation) · EX 6 (Visualisation)</p>
+    </div>
+
+    <!-- Loading state -->
+    <div id="loadingState" class="loading-state hidden">
+      <div class="spinner"></div>
+      <p>Fetching live air quality data…</p>
+    </div>
+
+    <!-- Error state -->
+    <div id="errorState" class="error-state hidden">
+      <div class="error-icon">⚠</div>
+      <p id="errorMsg">An error occurred.</p>
+    </div>
+
+    <!-- ── Overview cards (shown after Load Data) ──────────────────── -->
+    <section id="secOverview" class="hidden">
+      <div class="section-label">CURRENT READINGS</div>
+      <div class="city-cards" id="cityCards"></div>
+    </section>
+
+    <!-- ── Statistics (EX 3A) ──────────────────────────────────────── -->
+    <section id="secStats" class="hidden">
+      <div class="section-label">DESCRIPTIVE STATISTICS — EX 3A <span class="badge">df.describe()</span></div>
+      <div class="stats-grid" id="statsGrid"></div>
+      <div class="table-wrap">
+        <table class="data-table" id="statsTable">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>PM2.5 <span class="unit">µg/m³</span></th>
+              <th>PM10 <span class="unit">µg/m³</span></th>
+              <th>NO₂ <span class="unit">µg/m³</span></th>
+            </tr>
+          </thead>
+          <tbody id="statsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── Correlation (EX 3B) ─────────────────────────────────────── -->
+    <section id="secCorr" class="hidden">
+      <div class="section-label">CORRELATION ANALYSIS — EX 3B <span class="badge">df.corr()</span></div>
+      <div class="corr-layout">
+        <div class="corr-matrix-wrap">
+          <div class="corr-title">Correlation Matrix</div>
+          <div id="corrMatrix"></div>
+        </div>
+        <div class="corr-pairs-wrap">
+          <div class="corr-title">Pair Relationships</div>
+          <div id="corrPairs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Hotspots ────────────────────────────────────────────────── -->
+    <section id="secHotspots" class="hidden">
+      <div class="section-label">POLLUTION HOTSPOTS — WHO Guideline Violations</div>
+      <div id="hotspotsList"></div>
+    </section>
+
+    <!-- ── Charts (EX 6) ──────────────────────────────────────────── -->
+    <section id="secChart" class="hidden">
+      <div class="section-label">VISUALISATION — EX 6 <span class="badge">Bar · Correlation · Radar</span></div>
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-title">PM2.5 Across Cities <span class="who-line-label">— WHO limit 15 µg/m³</span></div>
+          <div class="chart-wrap"><canvas id="chartPM25"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">PM10 Across Cities <span class="who-line-label">— WHO limit 45 µg/m³</span></div>
+          <div class="chart-wrap"><canvas id="chartPM10"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">NO₂ Across Cities <span class="who-line-label">— WHO limit 25 µg/m³</span></div>
+          <div class="chart-wrap"><canvas id="chartNO2"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Pollutant Correlation Values</div>
+          <div class="chart-wrap"><canvas id="chartCorr"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ── Footer ────────────────────────────────────────────────────── -->
+  <footer>
+    Data source: <strong>Open-Meteo Air Quality API</strong> (no API key required) ·
+    Analysis: pandas · numpy · Python 3
+  </footer>
+
+  <script>
+  /* ═══════════════════════════════════════════════════════════════════
+     State
+  ═══════════════════════════════════════════════════════════════════ */
+  let _data      = null;   // raw city rows
+  let _stats     = null;   // descriptive stats response
+  let _corr      = null;   // correlation response
+  let _hotspots  = null;   // hotspot response
+  const charts   = {};
+
+  /* ═══════════════════════════════════════════════════════════════════
+     UI helpers
+  ═══════════════════════════════════════════════════════════════════ */
+  const $ = id => document.getElementById(id);
+
+  function hideAll() {
+    ["welcomeState","loadingState","errorState",
+     "secOverview","secStats","secCorr","secHotspots","secChart"]
+      .forEach(id => $( id).classList.add("hidden"));
+  }
+
+  function show(id) {
+    hideAll();
+    $(id).classList.remove("hidden");
+  }
+
+  function enableBtn(id) { $(id).disabled = false; }
+
+  function setTimestamp(ts) {
+    $("timestamp").textContent = ts || new Date().toLocaleTimeString();
+  }
+
+  function showError(msg) {
+    hideAll();
+    $("errorMsg").textContent = msg;
+    $("errorState").classList.remove("hidden");
+  }
+
+  function aqiStyle(color) {
+    return `background:${color}22;border:1px solid ${color}66;color:${color}`;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     LOAD DATA  — /api/stats  (triggers full fetch)
+  ═══════════════════════════════════════════════════════════════════ */
+  async function loadData() {
+    hideAll();
+    $("loadingState").classList.remove("hidden");
+
+    try {
+      const res  = await fetch("/api/stats");
+      const json = await res.json();
+      if (json.status !== "ok") throw new Error(json.message || "API error");
+
+      _stats = json;
+      setTimestamp(json.fetched_at);
+
+      // Pre-fetch corr + hotspots silently so buttons work immediately
+      const [cRes, hRes] = await Promise.all([
+        fetch("/api/correlation"),
+        fetch("/api/hotspots"),
+      ]);
+      _corr     = await cRes.json();
+      _hotspots = await hRes.json();
+
+      // Assemble minimal _data rows from city_values
+      _data = Object.entries(json.city_values).map(([city, v]) => ({
+        city, ...v
+      }));
+
+      renderOverview();
+      ["btnStats","btnCorr","btnHot","btnChart"].forEach(enableBtn);
+
+    } catch(e) {
+      showError("Failed to load data: " + e.message +
+        ". Make sure the Flask server is running on http://127.0.0.1:5000");
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     OVERVIEW  — city cards
+  ═══════════════════════════════════════════════════════════════════ */
+  function renderOverview() {
+    const cards = _data.map(d => {
+      const src = d.source === "live"
+        ? `<span class="source-live">● LIVE</span>`
+        : `<span class="source-fb">○ FALLBACK</span>`;
+
+      return `
+        <div class="city-card">
+          <div class="city-card-top">
+            <div class="city-name">${d.city}</div>
+            ${src}
+          </div>
+          <div class="aqi-badge" style="${aqiStyle(d.aqi_color)}">
+            <span class="aqi-num">${d.aqi ?? "—"}</span>
+            <span class="aqi-label">AQI · ${d.aqi_cat}</span>
+          </div>
+          <div class="pollutant-row">
+            <div class="pol-chip">
+              <span class="pol-name">PM2.5</span>
+              <span class="pol-val">${d.pm2_5 ?? "—"}</span>
+              <span class="pol-unit">µg/m³</span>
+            </div>
+            <div class="pol-chip">
+              <span class="pol-name">PM10</span>
+              <span class="pol-val">${d.pm10 ?? "—"}</span>
+              <span class="pol-unit">µg/m³</span>
+            </div>
+            <div class="pol-chip">
+              <span class="pol-name">NO₂</span>
+              <span class="pol-val">${d.no2 ?? "—"}</span>
+              <span class="pol-unit">µg/m³</span>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+
+    $("cityCards").innerHTML = cards;
+    show("secOverview");
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     STATISTICS  — EX 3A
+  ═══════════════════════════════════════════════════════════════════ */
+  function showStats() {
+    if (!_stats) return;
+
+    const desc = _stats.descriptive;
+    const pols = ["pm2_5","pm10","no2"];
+
+    // Summary metric cards
+    const metricsHtml = pols.map(pol => {
+      const s = desc[pol];
+      const ok = s.mean <= s.who_limit;
+      return `
+        <div class="stat-card ${ok ? '' : 'stat-card--warn'}">
+          <div class="stat-pol">${pol.replace("_","·").toUpperCase()}</div>
+          <div class="stat-mean">${s.mean}</div>
+          <div class="stat-unit">µg/m³ avg</div>
+          <div class="stat-who">WHO limit: ${s.who_limit}
+            ${ok ? `<span class="ok">✓ OK</span>` : `<span class="warn">✗ EXCEEDED</span>`}
+          </div>
+        </div>`;
+    }).join("");
+    $("statsGrid").innerHTML = metricsHtml;
+
+    // Detail table (df.describe() rows)
+    const rows = ["count","mean","std","min","q25","median","q75","max"];
+    const labels = {count:"Count",mean:"Mean",std:"Std Dev",min:"Min",
+                    q25:"Q25 (25%)",median:"Median (50%)",q75:"Q75 (75%)",max:"Max"};
+    const tbody = rows.map(r => {
+      const cells = pols.map(pol => `<td>${desc[pol][r]}</td>`).join("");
+      const hi = r === "mean" || r === "max";
+      return `<tr class="${hi ? 'row-hi' : ''}"><td class="metric-name">${labels[r]}</td>${cells}</tr>`;
+    }).join("");
+    $("statsBody").innerHTML = tbody;
+
+    show("secStats");
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     CORRELATION  — EX 3B
+  ═══════════════════════════════════════════════════════════════════ */
+  function showCorrelation() {
+    if (!_corr) return;
+
+    const matrix = _corr.matrix;
+    const pols   = Object.keys(matrix);
+
+    // Heat-map table
+    const headerCells = pols.map(p => `<th>${p.replace("_","·").toUpperCase()}</th>`).join("");
+    const bodyRows = pols.map(row => {
+      const cells = pols.map(col => {
+        const r = matrix[row][col];
+        const abs = Math.abs(r);
+        const alpha = (abs * 0.7 + 0.1).toFixed(2);
+        const bg = r >= 0
+          ? `rgba(34,197,94,${alpha})`
+          : `rgba(239,68,68,${alpha})`;
+        const textColor = abs > 0.55 ? "#fff" : "var(--text)";
+        return `<td style="background:${bg};color:${textColor}">${r.toFixed(3)}</td>`;
+      }).join("");
+      return `<tr><th>${row.replace("_","·").toUpperCase()}</th>${cells}</tr>`;
+    }).join("");
+
+    $("corrMatrix").innerHTML = `
+      <table class="corr-table">
+        <thead><tr><th></th>${headerCells}</tr></thead>
+        <tbody>${bodyRows}</tbody>
+      </table>`;
+
+    // Pair bars
+    const pairsHtml = _corr.pairs.map(p => {
+      const pct = Math.abs(p.r) * 100;
+      const barColor = p.r >= 0 ? "var(--accent)" : "var(--red)";
+      return `
+        <div class="pair-row">
+          <div class="pair-label">${p.pair}</div>
+          <div class="pair-bar-track">
+            <div class="pair-bar-fill" style="width:${pct}%;background:${barColor}"></div>
+          </div>
+          <div class="pair-r" style="color:${barColor}">${p.r > 0 ? "+" : ""}${p.r}</div>
+          <div class="pair-strength">${p.direction} · ${p.strength}</div>
+        </div>`;
+    }).join("");
+    $("corrPairs").innerHTML = pairsHtml;
+
+    show("secCorr");
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     HOTSPOTS
+  ═══════════════════════════════════════════════════════════════════ */
+  function showHotspots() {
+    if (!_hotspots) return;
+
+    const html = _hotspots.hotspots.map(h => {
+      const rankClass = h.rank === 1 ? "rank-1" : h.rank === 2 ? "rank-2" : h.rank === 3 ? "rank-3" : "";
+      const vHtml = h.violations.length
+        ? h.violations.map(v =>
+            `<span class="vio-chip">${v.pollutant} = ${v.value} (${v.times_over}× WHO)</span>`
+          ).join("")
+        : `<span class="vio-ok">✓ All pollutants within WHO limits</span>`;
+
+      return `
+        <div class="hotspot-row ${rankClass}">
+          <div class="hotspot-rank">#${h.rank}</div>
+          <div class="hotspot-body">
+            <div class="hotspot-city">${h.city}</div>
+            <div class="hotspot-violations">${vHtml}</div>
+          </div>
+          <div class="hotspot-right">
+            <div class="hotspot-pm25">${h.pm2_5 ?? "—"}<span class="hotspot-unit"> µg/m³</span></div>
+            <div class="hotspot-aqi" style="${aqiStyle(h.aqi_color)}">
+              AQI ${h.aqi ?? "—"} · ${h.aqi_cat}
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+
+    $("hotspotsList").innerHTML = `
+      <div class="hotspot-alert">
+        🔴 Most Polluted City: <strong>${_hotspots.most_polluted}</strong>
+        &nbsp;|&nbsp; WHO PM2.5 limit: 15 µg/m³ · PM10: 45 µg/m³ · NO₂: 25 µg/m³
+      </div>
+      ${html}`;
+
+    show("secHotspots");
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     CHARTS  — EX 6
+  ═══════════════════════════════════════════════════════════════════ */
+  const CITY_COLORS = ["#22c55e","#f97316","#3b82f6","#a855f7"];
+  const CITY_NAMES  = ["Chennai","Delhi","Mumbai","Bangalore"];
+
+  function destroyChart(id) {
+    if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+  }
+
+  function makeBarChart(canvasId, label, values, whoLimit) {
+    destroyChart(canvasId);
+    const ctx = $(canvasId).getContext("2d");
+    charts[canvasId] = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: CITY_NAMES,
+        datasets: [
+          {
+            label,
+            data: values,
+            backgroundColor: CITY_COLORS.map(c => c + "cc"),
+            borderColor: CITY_COLORS,
+            borderWidth: 2,
+            borderRadius: 6,
+            borderSkipped: false,
+          },
+          {
+            label: `WHO Limit (${whoLimit})`,
+            data: CITY_NAMES.map(() => whoLimit),
+            type: "line",
+            borderColor: "#ef444499",
+            borderDash: [6,4],
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false,
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: "#94a3b8", font: { family: "'JetBrains Mono'" }}},
+        },
+        scales: {
+          x: { grid: { color: "#1e2a3a" }, ticks: { color: "#64748b" }},
+          y: { grid: { color: "#1e2a3a" }, ticks: { color: "#64748b" }, beginAtZero: true }
+        }
+      }
+    });
+  }
+
+  function makeCorrChart(canvasId) {
+    destroyChart(canvasId);
+    if (!_corr) return;
+    const pairs  = _corr.pairs;
+    const labels = pairs.map(p => p.pair);
+    const values = pairs.map(p => p.r);
+    const colors = values.map(r => r >= 0 ? "#22c55ecc" : "#ef4444cc");
+
+    const ctx = $(canvasId).getContext("2d");
+    charts[canvasId] = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [{
+          label: "Pearson r",
+          data: values,
+          backgroundColor: colors,
+          borderColor: colors.map(c => c.replace("cc","ff")),
+          borderWidth: 2,
+          borderRadius: 4,
+        }]
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: "#94a3b8" }},
+        },
+        scales: {
+          x: {
+            min: -1, max: 1,
+            grid: { color: "#1e2a3a" },
+            ticks: { color: "#64748b" }
+          },
+          y: { grid: { color: "#1e2a3a" }, ticks: { color: "#94a3b8" }}
+        }
+      }
+    });
+  }
+
+  function showChart() {
+    if (!_data || !_corr) return;
+
+    const pm25 = _data.map(d => d.pm2_5);
+    const pm10 = _data.map(d => d.pm10);
+    const no2  = _data.map(d => d.no2);
+
+    show("secChart");
+
+    // Charts render after the section is visible
+    setTimeout(() => {
+      makeBarChart("chartPM25", "PM2.5 (µg/m³)", pm25, 15);
+      makeBarChart("chartPM10", "PM10 (µg/m³)",  pm10, 45);
+      makeBarChart("chartNO2",  "NO₂ (µg/m³)",   no2,  25);
+      makeCorrChart("chartCorr");
+    }, 50);
+  }
+
+  </script>
+</body>
+</html>
